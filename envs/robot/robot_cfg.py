@@ -94,7 +94,7 @@ def create_franka_gsmini_gripper(
 ):
     arm_stiffness, arm_damping = _resolve_arm_pd(mode, arm_stiffness, arm_damping)
     robot = FRANKA_PANDA_ARM_GSMINI_GRIPPER_HIGH_PD_HIGH_RES_UIPC_CFG.replace(
-        prim_path="/World/envs/env_.*/Robot",
+        prim_path="/World/envs/env_0/Robot",
         init_state=ArticulationCfg.InitialStateCfg(
             joint_pos={
                 "panda_joint1": 0.0,
@@ -111,8 +111,8 @@ def create_franka_gsmini_gripper(
     robot = _apply_franka_arm_pd(robot, arm_stiffness, arm_damping)
     tactiles = [
         create_tactile_cfg(
-            prim_path="/World/envs/env_.*/Robot/gelsight_mini_case_left",
-            gelpad_prim_path="/World/envs/env_.*/Robot/gelpad_left",
+            prim_path="/World/envs/env_0/Robot/gelsight_mini_case_left",
+            gelpad_prim_path="/World/envs/env_0/Robot/gelpad_left",
             gelpad_attachment_body_name="gelsight_mini_case_left",
             name="left_tactile",
             sensor_type="gsmini",
@@ -121,8 +121,8 @@ def create_franka_gsmini_gripper(
             optical_backend=optical_backend,
         ),
         create_tactile_cfg(
-            prim_path="/World/envs/env_.*/Robot/gelsight_mini_case_right",
-            gelpad_prim_path="/World/envs/env_.*/Robot/gelpad_right",
+            prim_path="/World/envs/env_0/Robot/gelsight_mini_case_right",
+            gelpad_prim_path="/World/envs/env_0/Robot/gelpad_right",
             gelpad_attachment_body_name="gelsight_mini_case_right",
             name="right_tactile",
             sensor_type="gsmini",
@@ -153,7 +153,7 @@ def create_franka_gf225_gripper(
 ):
     arm_stiffness, arm_damping = _resolve_arm_pd(mode, arm_stiffness, arm_damping)
     robot = FRANKA_PANDA_ARM_GF225_GRIPPER_HIGH_PD_HIGH_RES_UIPC_CFG.replace(
-        prim_path="/World/envs/env_.*/Robot",
+        prim_path="/World/envs/env_0/Robot",
         init_state=ArticulationCfg.InitialStateCfg(
             joint_pos={
                 "panda_joint1": 0.0,
@@ -170,8 +170,8 @@ def create_franka_gf225_gripper(
     robot = _apply_franka_arm_pd(robot, arm_stiffness, arm_damping)
     tactiles = [
         create_tactile_cfg(
-            prim_path="/World/envs/env_.*/Robot/GF225_left",
-            gelpad_prim_path="/World/envs/env_.*/Robot/GF225_gelpad_left",
+            prim_path="/World/envs/env_0/Robot/GF225_left",
+            gelpad_prim_path="/World/envs/env_0/Robot/GF225_gelpad_left",
             gelpad_attachment_body_name="GF225_left",
             name="left_tactile",
             sensor_type="gf225",
@@ -179,8 +179,8 @@ def create_franka_gf225_gripper(
             data_type=data_type,
         ),
         create_tactile_cfg(
-            prim_path="/World/envs/env_.*/Robot/GF225_right",
-            gelpad_prim_path="/World/envs/env_.*/Robot/GF225_gelpad_right",
+            prim_path="/World/envs/env_0/Robot/GF225_right",
+            gelpad_prim_path="/World/envs/env_0/Robot/GF225_gelpad_right",
             gelpad_attachment_body_name="GF225_right",
             name="right_tactile",
             sensor_type="gf225",
@@ -210,7 +210,7 @@ def create_franka_xensews_gripper(
 ):
     arm_stiffness, arm_damping = _resolve_arm_pd(mode, arm_stiffness, arm_damping)
     robot = FRANKA_PANDA_ARM_XENSEWS_GRIPPER_HIGH_PD_HIGH_RES_UIPC_CFG.replace(
-        prim_path="/World/envs/env_.*/Robot",
+        prim_path="/World/envs/env_0/Robot",
         init_state=ArticulationCfg.InitialStateCfg(
             joint_pos={
                 "panda_joint1": 0.0,
@@ -227,8 +227,8 @@ def create_franka_xensews_gripper(
     robot = _apply_franka_arm_pd(robot, arm_stiffness, arm_damping)
     tactiles = [
         create_tactile_cfg(
-            prim_path="/World/envs/env_.*/Robot/XenseWS_left",
-            gelpad_prim_path="/World/envs/env_.*/Robot/XenseWS_gelpad_left",
+            prim_path="/World/envs/env_0/Robot/XenseWS_left",
+            gelpad_prim_path="/World/envs/env_0/Robot/XenseWS_gelpad_left",
             gelpad_attachment_body_name="XenseWS_left",
             name="left_tactile",
             sensor_type="xensews",
@@ -236,8 +236,8 @@ def create_franka_xensews_gripper(
             data_type=data_type,
         ),
         create_tactile_cfg(
-            prim_path="/World/envs/env_.*/Robot/XenseWS_right",
-            gelpad_prim_path="/World/envs/env_.*/Robot/XenseWS_gelpad_right",
+            prim_path="/World/envs/env_0/Robot/XenseWS_right",
+            gelpad_prim_path="/World/envs/env_0/Robot/XenseWS_gelpad_right",
             gelpad_attachment_body_name="XenseWS_right",
             name="right_tactile",
             sensor_type="xensews",

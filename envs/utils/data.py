@@ -3,6 +3,17 @@ import cv2
 import h5py
 import pickle
 import subprocess
+import shutil
+def _resolve_ffmpeg_exe() -> str:
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
 
 import torch
 import numpy as np
@@ -243,7 +254,7 @@ class VideoHandler:
         self.video_size = video_size
         w, h = video_size
         self.ffmpeg = subprocess.Popen([
-            "ffmpeg", "-y", "-loglevel", "error",
+            _resolve_ffmpeg_exe(), "-y", "-loglevel", "error",
             "-f", "rawvideo", "-pixel_format", "rgb24",
             "-video_size", f"{w}x{h}", "-framerate", "10",
             "-i", "-", "-pix_fmt", "yuv420p",
@@ -271,6 +282,8 @@ class VideoHandler:
         self.video_path.unlink(missing_ok=True)
  
     def close(self, result:str=None):
+        if self.ffmpeg is None:
+            return
         self.ffmpeg.stdin.close()
         self.ffmpeg.wait()
         del self.ffmpeg

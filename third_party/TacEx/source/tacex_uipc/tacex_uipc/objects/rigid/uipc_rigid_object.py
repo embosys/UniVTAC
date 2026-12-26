@@ -132,7 +132,7 @@ class UipcRigidObject(UipcObject):
         # Pull all requested state fields first, modify them locally, then commit
         # them atomically. This avoids overwriting velocity with stale buffers.
         self._state_accessor.copy_to(self._state_geo)
-        pose_matrix = math_utils.make_pose(pose[:, :3], math_utils.matrix_from_quat(pose[:, 3:]))
+        pose_matrix = math_utils.make_pose(pose[:, :3], math_utils.matrix_from_quat(math_utils.convert_quat(pose[:, 3:], to="xyzw")))
         view(self._state_geo.transforms())[:, :] = pose_matrix.cpu()
         if zero_velocity:
             view(self._state_geo.instances().find(builtin.velocity))[:] = 0.0

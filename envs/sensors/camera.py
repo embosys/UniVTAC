@@ -28,6 +28,12 @@ class CameraManager:
         }
 
     def add_camera(self, cam_cfg: CameraCfg):
+        if isinstance(cam_cfg.prim_path, str):
+            cam_cfg.prim_path = cam_cfg.prim_path.replace("/World/envs/env_.*/", "/World/envs/env_0/")
+        if getattr(cam_cfg, "offset", None) is not None and not getattr(cam_cfg, "_rot_converted_xyzw", False):
+            w, x, y, z = cam_cfg.offset.rot
+            cam_cfg.offset.rot = (x, y, z, w)
+            cam_cfg._rot_converted_xyzw = True
         camera = TiledCamera(cam_cfg)
         if not getattr(camera, "_is_initialized", False):
             camera._initialize_impl()

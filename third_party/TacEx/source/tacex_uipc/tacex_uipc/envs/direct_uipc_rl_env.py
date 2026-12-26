@@ -20,7 +20,10 @@ from typing import Any
 
 import omni.kit.app
 import omni.log
-from isaacsim.core.simulation_manager import SimulationManager
+try:
+    from isaacsim.core.simulation_manager import SimulationManager
+except ImportError:
+    SimulationManager = None
 
 from isaaclab.envs import DirectRLEnv, DirectRLEnvCfg
 from isaaclab.envs.common import VecEnvObs, VecEnvStepReturn
@@ -301,7 +304,7 @@ class UipcRLEnv(DirectRLEnv):
                 self.sim.render()
 
         if getattr(self.cfg, "wait_for_textures", False) and _sim_has_rtx_sensors(self.sim, self):
-            while SimulationManager.assets_loading():
+            while SimulationManager is not None and SimulationManager.assets_loading():
                 self.sim.render()
 
         # return observations
@@ -476,7 +479,8 @@ class UipcRLEnv(DirectRLEnv):
             if self.viewport_camera_controller is not None:
                 del self.viewport_camera_controller
             # clear callbacks and instance
-            self.sim.clear_all_callbacks()
+            if hasattr(self.sim, "clear_all_callbacks"):
+                self.sim.clear_all_callbacks()
             self.sim.clear_instance()
             # destroy the window
             if self._window is not None:

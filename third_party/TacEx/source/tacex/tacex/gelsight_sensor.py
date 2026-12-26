@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import torch
+import warp as wp
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -15,7 +16,11 @@ from isaaclab.sensors import SensorBase, TiledCamera, TiledCameraCfg
 
 
 def _as_torch(value) -> torch.Tensor:
-    return value.torch if hasattr(value, "torch") else value
+    if hasattr(value, "torch"):
+        return value.torch
+    if isinstance(value, wp.array):
+        return wp.to_torch(value)
+    return value
 
 
 class _UsdPrimView:
@@ -28,7 +33,7 @@ class _UsdPrimView:
 
     def initialize(self):
         self.prim_paths = sim_utils.find_matching_prim_paths(self.prim_paths_expr)
-        self.prims = [sim_utils.get_prim_at_path(p) for p in self.prim_paths]
+        self.prims = [sim_utils.get_current_stage().GetPrimAtPath(p) for p in self.prim_paths]
 
     @property
     def count(self) -> int:
@@ -236,6 +241,7 @@ class GelSightSensor(SensorBase):
         self._update_marker_rgb()
 
         # Reset the frame count
+        env_ids = _as_torch(env_ids)
         self._frame[env_ids] = 0
 
     def compute_indentation_depth(self):
@@ -371,6 +377,7 @@ class GelSightSensor(SensorBase):
         #     "xformOp:rotation"
         # ).Get()
 
+        env_ids = _as_torch(env_ids)
         self._frame[env_ids] += 1
 
         # -- update camera buffer
@@ -744,7 +751,10 @@ class GelSightSensor(SensorBase):
             camera.GetFocusDistanceAttr().Set(float(camera_cfg.focus_distance))
             camera.GetHorizontalApertureAttr().Set(float(horizontal_aperture))
             camera.GetVerticalApertureAttr().Set(float(vertical_aperture))
-            camera.GetClippingRangeAttr().Set(Gf.Vec2f(*camera_cfg.clipping_range))
+            # Offset USD near clip slightly past the gelpad bottom face (left gelpad sits at 24.25mm vs 24.0mm)
+            # without altering camera_cfg.clipping_range[0] used as the height_map zero reference.
+            usd_near_clip = float(camera_cfg.clipping_range[0]) + 0.0005
+            camera.GetClippingRangeAttr().Set(Gf.Vec2f(usd_near_clip, float(camera_cfg.clipping_range[1])))
 
         self.camera_cfg: TiledCameraCfg = TiledCameraCfg(
             prim_path=prim_path,

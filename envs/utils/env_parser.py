@@ -306,7 +306,8 @@ def build_task_env_cfg(
     env_cfg.sim.dt = 1.0 / timing.physical_hz
     env_cfg.uipc_sim.dt = env_cfg.sim.dt
     env_cfg.sim.render_interval = timing.decimation
-    env_cfg.sim.render.rendering_mode = FIXED_RENDERING_MODE
+    if hasattr(env_cfg.sim, "render"):
+        env_cfg.sim.render.rendering_mode = FIXED_RENDERING_MODE
     for camera_cfg in env_cfg.cameras:
         camera_cfg.update_period = env_cfg.sim.dt
 

@@ -105,7 +105,17 @@ class BaseTaskCfg(DirectRLEnvCfg):
         # device="cpu",
         **{_SIM_PHYSICS_KW: PhysxCfg(
             enable_ccd=True,  # needed for more stable ball_rolling
-            # bounce_threshold_velocity=10000,
+            # Compact GPU buffers for single-env simulation (fits 8 GB GPUs alongside RTX + UIPC)
+            gpu_max_rigid_contact_count=2**17,
+            gpu_max_rigid_patch_count=2**14,
+            gpu_found_lost_pairs_capacity=2**16,
+            gpu_found_lost_aggregate_pairs_capacity=2**18,
+            gpu_total_aggregate_pairs_capacity=2**16,
+            gpu_collision_stack_size=2**21,
+            gpu_heap_capacity=2**21,
+            gpu_temp_buffer_capacity=2**20,
+            gpu_max_soft_body_contacts=2**14,
+            gpu_max_particle_contacts=2**14,
         )},
         physics_material=sim_utils.RigidBodyMaterialCfg(
             friction_combine_mode="multiply",
@@ -147,7 +157,7 @@ class BaseTaskCfg(DirectRLEnvCfg):
 
     # plate
     plate = RigidObjectCfg(
-        prim_path="/World/envs/env_.*/ground_plate",
+        prim_path="/World/envs/env_0/ground_plate",
         init_state=RigidObjectCfg.InitialStateCfg(pos=(0.5, 0, 0)),
         spawn=sim_utils.UsdFileCfg(
             usd_path=str(SCENE_ASSETS_ROOT / "plate.usda"),
@@ -169,7 +179,7 @@ class BaseTaskCfg(DirectRLEnvCfg):
     cameras: list[CameraCfg] = [
         CameraCfg(
             name="head",
-            prim_path="/World/envs/env_.*/Camera",
+            prim_path="/World/envs/env_0/Camera",
             offset=CameraCfg.OffsetCfg(pos=(0.554, 1.0, 0.150), rot=(0, 0, 0.707, 0.707), convention="opengl"),
             data_types=["rgb", "depth"],
             spawn=sim_utils.PinholeCameraCfg(
@@ -181,7 +191,7 @@ class BaseTaskCfg(DirectRLEnvCfg):
         ),
         CameraCfg(
             name="wrist",
-            prim_path="/World/envs/env_.*/Robot/WristCamera/Camera",
+            prim_path="/World/envs/env_0/Robot/WristCamera/Camera",
             data_types=["rgb", "depth"],
             spawn=None, # use existing camera
             width=480,

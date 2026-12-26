@@ -1,3 +1,14 @@
+import types as _types
+import warp as _wp
+if not hasattr(_wp, "torch"):
+    _wp.torch = _types.SimpleNamespace(
+        device_from_torch=_wp.device_from_torch,
+        from_torch=_wp.from_torch,
+        to_torch=_wp.to_torch,
+        stream_from_torch=_wp.stream_from_torch,
+        dtype_from_torch=_wp.dtype_from_torch,
+    )
+
 from curobo.geom.transform import pose_multiply
 import numpy as np
 import transforms3d as t3d

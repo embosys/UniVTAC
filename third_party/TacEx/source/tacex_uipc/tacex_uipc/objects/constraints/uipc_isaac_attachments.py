@@ -332,7 +332,7 @@ class UipcIsaacAttachments(UipcConstraint):
         obj_position = np.array([obj_position])
 
         q = pose.ExtractRotation().GetQuaternion()
-        obj_orientation = [q.GetReal(), q.GetImaginary()[0], q.GetImaginary()[1], q.GetImaginary()[2]]
+        obj_orientation = [q.GetImaginary()[0], q.GetImaginary()[1], q.GetImaginary()[2], q.GetReal()]
         obj_orientation = torch.tensor(np.array([obj_orientation]), device="cuda:0").float()
 
         idx = []
@@ -437,12 +437,10 @@ class UipcIsaacAttachments(UipcConstraint):
         if _is_articulation(self.isaaclab_rigid_object):
             # this only works when rigid body is an articulation
             poses = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_link_transforms())
-            poses[..., 3:7] = math_utils.convert_quat(poses[..., 3:7], to="wxyz")
             pose = poses[:, self.rigid_body_id, 0:7].clone()
         elif _is_rigid_object(self.isaaclab_rigid_object):
             # only works with rigid body
             pose = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_transforms())
-            pose[..., 3:7] = math_utils.convert_quat(pose[..., 3:7], to="wxyz")
             if pose.ndim == 2:
                 pose = pose.view(-1, 1, 7)
             pose = pose[:, self.rigid_body_id, 0:7].clone()
@@ -492,11 +490,9 @@ class UipcIsaacAttachments(UipcConstraint):
         # make sure we have the newest data
         if _is_articulation(self.isaaclab_rigid_object):
             poses = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_link_transforms())
-            poses[..., 3:7] = math_utils.convert_quat(poses[..., 3:7], to="wxyz")
             pose = poses[:, self.rigid_body_id, 0:7].clone()
         elif _is_rigid_object(self.isaaclab_rigid_object):
             pose = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_transforms())
-            pose[..., 3:7] = math_utils.convert_quat(pose[..., 3:7], to="wxyz")
             if pose.ndim == 2:
                 pose = pose.view(-1, 1, 7)
             pose = pose[:, self.rigid_body_id, 0:7].clone()

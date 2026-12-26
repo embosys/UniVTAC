@@ -75,7 +75,7 @@ class _UsdPrimView:
 
     def initialize(self):
         self.prim_paths = sim_utils.find_matching_prim_paths(self.prim_paths_expr)
-        self.prims = [sim_utils.get_prim_at_path(p) for p in self.prim_paths]
+        self.prims = [sim_utils.get_current_stage().GetPrimAtPath(p) for p in self.prim_paths]
         if not self.prims:
             raise RuntimeError(f"No prims matched expression: {self.prim_paths_expr}")
 
@@ -122,7 +122,7 @@ class UipcObject(AssetBase):
 
         # the isaac mesh that should be used for creating the Tet mesh
         if self.cfg.usd_mesh_prim_name is not None:
-            self._usd_mesh_prim = sim_utils.get_prim_at_path(
+            self._usd_mesh_prim = sim_utils.get_current_stage().GetPrimAtPath(
                 str(self._prim_view.prims[0].GetPath()) + f"/{self.cfg.usd_mesh_prim_name}"
             )
         else:

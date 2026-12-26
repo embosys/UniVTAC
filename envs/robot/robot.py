@@ -4,6 +4,19 @@ import torch
 import warp as wp
 
 
+def _as_2d_target(tensor, num_joints: int) -> torch.Tensor:
+    tensor = _as_torch(tensor)
+    if not isinstance(tensor, torch.Tensor):
+        tensor = torch.tensor(tensor, dtype=torch.float32, device="cuda")
+    if tensor.ndim == 0:
+        tensor = tensor.reshape(1, 1).expand(1, num_joints).contiguous()
+    elif tensor.ndim == 1:
+        if tensor.numel() == 1 and num_joints > 1:
+            tensor = tensor.reshape(1, 1).expand(1, num_joints).contiguous()
+        else:
+            tensor = tensor.unsqueeze(0)
+    return tensor.to(dtype=torch.float32)
+
 def _as_torch(value) -> torch.Tensor:
     if hasattr(value, "torch"):
         return value.torch
@@ -128,6 +141,7 @@ class RobotManager:
         root_quat_w = _as_torch(self.robot.data.root_link_quat_w)
         ee_pose_b, ee_quat_b = math_utils.subtract_frame_transforms(
             root_pos_w, root_quat_w, ee_pos_w, ee_quat_w)
+        ee_quat_b = math_utils.convert_quat(ee_quat_b, to="wxyz")
         return Pose(ee_pose_b[0].cpu().numpy(), ee_quat_b[0].cpu().numpy())
 
     def get_qpos(self):
@@ -146,19 +160,23 @@ class RobotManager:
 
     def set_arm(self, pos:torch.Tensor, vel:torch.Tensor=None, env_ids:slice=None, force:bool=True):
         '''设置目标位姿'''
+        pos = _as_2d_target(pos, len(self._arm_ids))
         self.robot.set_joint_position_target(pos, joint_ids=self._arm_ids, env_ids=env_ids)
         if vel is not None:
+            vel = _as_2d_target(vel, len(self._arm_ids))
             self.robot.set_joint_velocity_target(vel, joint_ids=self._arm_ids, env_ids=env_ids)
         if force:
-            self.robot.write_joint_position_to_sim(_as_torch(self.robot._data.joint_pos_target), env_ids=env_ids)
+            self.robot.write_joint_position_to_sim(pos, joint_ids=self._arm_ids, env_ids=env_ids)
 
     def set_gripper(self, pos:torch.Tensor, vel:torch.Tensor=None, env_ids:slice=None, force:bool=True):
         '''设置目标位姿'''
+        pos = _as_2d_target(pos, len(self._gripper_ids))
         self.robot.set_joint_position_target(pos, joint_ids=self._gripper_ids, env_ids=env_ids)
         if vel is not None:
+            vel = _as_2d_target(vel, len(self._gripper_ids))
             self.robot.set_joint_velocity_target(vel, joint_ids=self._gripper_ids, env_ids=env_ids)
         if force:
-            self.robot.write_joint_position_to_sim(_as_torch(self.robot._data.joint_pos_target), env_ids=env_ids)
+            self.robot.write_joint_position_to_sim(pos, joint_ids=self._gripper_ids, env_ids=env_ids)
 
     def plan_arm(self, target_pose:Pose, constraint_pose=None, pre_dis=None, time_dilation_factor=None):
         result:MotionGenResult = self.planner.plan_path(

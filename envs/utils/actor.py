@@ -164,8 +164,8 @@ class Actor:
             asset=str(asset_path),
             body_type=body_type,
             motion_type=motion_type,
-            prim_path=f"/World/envs/env_.*/{name}",
-            init_state=AssetBaseCfg.InitialStateCfg(pos=pose.p, rot=pose.q),
+            prim_path=f"/World/envs/env_0/{name}",
+            init_state=AssetBaseCfg.InitialStateCfg(pos=tuple(float(v) for v in pose.p), rot=(float(pose.q[1]), float(pose.q[2]), float(pose.q[3]), float(pose.q[0]))),
             spawn=sim_utils.UsdFileCfg(
                 usd_path=str(asset_path),
                 mass_props=sim_utils.MassPropertiesCfg(density=density),

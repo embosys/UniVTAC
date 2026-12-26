@@ -162,36 +162,34 @@ class UipcSim:
         # update uipc default config with our config
         uipc_config = Scene.default_config()
         uipc_config["dt"] = self.cfg.dt
-        uipc_config["sanity_check"] = {"enable": self.cfg.sanity_check_enable, "mode": self.cfg.sanity_check_mode}
+        uipc_config["sanity_check"].update({"enable": int(self.cfg.sanity_check_enable), "mode": self.cfg.sanity_check_mode})
         uipc_config["gravity"] = [[self.cfg.gravity[0]], [self.cfg.gravity[1]], [self.cfg.gravity[2]]]
-        uipc_config["collision_detection"]["method"] = self.cfg.collision_detection_method
-        uipc_config["contact"] = {
-            "enable": self.cfg.contact.enable,
+        # Keep pyuipc 0.0.29+ fast defaults (info_stackless_bvh / fused_pcg) when present, only override non-default fields
+        if uipc_config["collision_detection"].get("method") not in ("info_stackless_bvh",):
+            uipc_config["collision_detection"]["method"] = self.cfg.collision_detection_method
+        uipc_config["contact"].update({
+            "enable": int(self.cfg.contact.enable),
             "constitution": self.cfg.contact.constitution,
             "d_hat": self.cfg.contact.d_hat,
             "eps_velocity": self.cfg.contact.eps_velocity,
-            "friction": {"enable": self.cfg.contact.enable_friction},
-        }
-        uipc_config["diff_sim"] = {
-            "enable": self.cfg.diff_sim,
-        }
-        uipc_config["line_search"] = {
+        })
+        uipc_config["contact"]["friction"]["enable"] = int(self.cfg.contact.enable_friction)
+        uipc_config["diff_sim"]["enable"] = int(self.cfg.diff_sim)
+        uipc_config["line_search"].update({
             "max_iter": self.cfg.line_search.max_iter,
-            "report_energy": self.cfg.line_search.report_energy,
-        }
-        uipc_config["linear_system"] = {
-            "solver": self.cfg.linear_system.solver,
-            "tol_rate": self.cfg.linear_system.tol_rate,
-        }
-
-        uipc_config["newton"] = {
+            "report_energy": int(self.cfg.line_search.report_energy),
+        })
+        if uipc_config["linear_system"].get("solver") != "fused_pcg":
+            uipc_config["linear_system"]["solver"] = self.cfg.linear_system.solver
+        uipc_config["linear_system"]["tol_rate"] = self.cfg.linear_system.tol_rate
+        uipc_config["newton"].update({
             "ccd_tol": self.cfg.newton.ccd_tol,
             "max_iter": self.cfg.newton.max_iter,
             "min_iter": self.cfg.newton.min_iter,
-            "use_adaptive_tol": self.cfg.newton.use_adaptive_tol,
+            "use_adaptive_tol": int(self.cfg.newton.use_adaptive_tol),
             "velocity_tol": self.cfg.newton.velocity_tol,
             "transrate_tol": self.cfg.newton.transrate_tol,
-        }
+        })
 
         self.scene = Scene(uipc_config)
 

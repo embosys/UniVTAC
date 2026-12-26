@@ -202,7 +202,9 @@ class VisionTactileSensorUIPC:
         # update before the articulation tensor callbacks have finished. The
         # initialized pose buffer already contains the authored pose we need.
         camera_data = self.camera._data
-        return camera_data.pos_w.clone(), camera_data.quat_w_ros.clone()
+        pos_w = camera_data.pos_w.torch if hasattr(camera_data.pos_w, "torch") else camera_data.pos_w
+        quat_w = camera_data.quat_w_ros.torch if hasattr(camera_data.quat_w_ros, "torch") else camera_data.quat_w_ros
+        return pos_w.clone(), quat_w.clone()
 
     @staticmethod
     def _estimate_rigid_motion(source: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
