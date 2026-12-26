@@ -108,6 +108,15 @@ class CMakeBuild(build_ext):
         subprocess.check_call(["cmake", "--build", "."] + build_args, cwd=self.build_dir)
 
 
+SKIP_LIBUIPC_BUILD = os.environ.get("TACEX_UIPC_SKIP_LIBUIPC_BUILD", "").lower() in ("1", "true", "yes")
+if not SKIP_LIBUIPC_BUILD:
+    try:
+        import uipc  # noqa: F401
+
+        SKIP_LIBUIPC_BUILD = True
+    except ImportError:
+        SKIP_LIBUIPC_BUILD = False
+
 # Installation operation
 setup(
     name="tacex_uipc",
@@ -127,7 +136,7 @@ setup(
         "Programming Language :: Python :: 3.10",
         "Isaac Sim :: 5.1.0",
     ],
-    ext_modules=[CMakeExtension("uipc", "libuipc")],
-    cmdclass=dict(build_ext=CMakeBuild),
+    ext_modules=[] if SKIP_LIBUIPC_BUILD else [CMakeExtension("uipc", "libuipc")],
+    cmdclass={} if SKIP_LIBUIPC_BUILD else dict(build_ext=CMakeBuild),
     zip_safe=False,
 )

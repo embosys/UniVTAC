@@ -64,7 +64,7 @@ AppLauncher.add_app_launcher_args(parser)
 # parse the arguments
 args_cli = parser.parse_args()
 args_cli.enable_cameras = True
-args_cli.livestream = 0 if args_cli.headless else 2
+args_cli.livestream = 0 if getattr(args_cli, "headless", True) else 2
 args_cli.num_envs = 1
 
 task_config, task_config_file = load_task_config(

@@ -55,7 +55,8 @@ def worker_run(task_config, task_file_name, config_name, base_save_dir: Path, se
     app_args = parser.parse_args([])
     app_args.enable_cameras = True
     app_args.num_envs = 1
-    app_args.headless = True
+    if hasattr(app_args, "headless"):
+        app_args.headless = True
     app_args.livestream = 0
 
     app_launcher = AppLauncher(app_args)

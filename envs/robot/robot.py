@@ -1,6 +1,15 @@
 import yaml
 import numpy as np
 import torch
+import warp as wp
+
+
+def _as_torch(value) -> torch.Tensor:
+    if hasattr(value, "torch"):
+        return value.torch
+    if isinstance(value, wp.array):
+        return wp.to_torch(value)
+    return value
 
 import isaaclab.sim as sim_utils
 import isaaclab.utils.math as math_utils
@@ -78,7 +87,7 @@ class RobotManager:
         self.origin_pose = self.get_gripper_center_pose()
         self._all_ids = torch.cat([self._arm_ids, self._gripper_ids], dim=0)
  
-        self.root_pose = Pose.from_list(self.robot.data.root_link_pos_w[0])
+        self.root_pose = Pose.from_list(_as_torch(self.robot.data.root_link_pos_w)[0])
         planner_cfg = CuroboPlannerCfg(
             dt=self.task.cfg.sim.dt,
             all_joints_name=self.robot.joint_names,
@@ -113,20 +122,20 @@ class RobotManager:
         """获取当前末端执行器目标位姿（target_pose）"""
         if env_ids is None:
             env_ids = [0]
-        ee_pos_w = self.robot.data.body_link_pos_w[:, self._body_idx]
-        ee_quat_w = self.robot.data.body_link_quat_w[:, self._body_idx]
-        root_pos_w = self.robot.data.root_link_pos_w
-        root_quat_w = self.robot.data.root_link_quat_w
+        ee_pos_w = _as_torch(self.robot.data.body_link_pos_w)[:, self._body_idx]
+        ee_quat_w = _as_torch(self.robot.data.body_link_quat_w)[:, self._body_idx]
+        root_pos_w = _as_torch(self.robot.data.root_link_pos_w)
+        root_quat_w = _as_torch(self.robot.data.root_link_quat_w)
         ee_pose_b, ee_quat_b = math_utils.subtract_frame_transforms(
             root_pos_w, root_quat_w, ee_pos_w, ee_quat_w)
         return Pose(ee_pose_b[0].cpu().numpy(), ee_quat_b[0].cpu().numpy())
 
     def get_qpos(self):
-        return self.robot.data.joint_pos.clone().cpu()
+        return _as_torch(self.robot.data.joint_pos).clone().cpu()
 
     def get_gripper_qpos_all(self):
         """Return the measured position of each gripper finger joint."""
-        return self.robot.data.joint_pos[0, self._gripper_ids].detach().clone()
+        return _as_torch(self.robot.data.joint_pos)[0, self._gripper_ids].detach().clone()
 
     def get_gripper_qpos(self):
         """Return the mean gripper position for scalar task-level APIs."""
@@ -141,10 +150,7 @@ class RobotManager:
         if vel is not None:
             self.robot.set_joint_velocity_target(vel, joint_ids=self._arm_ids, env_ids=env_ids)
         if force:
-            self.robot.root_physx_view.set_dof_positions(
-                self.robot._data.joint_pos_target,
-                self.robot._ALL_INDICES
-            )
+            self.robot.write_joint_position_to_sim(_as_torch(self.robot._data.joint_pos_target), env_ids=env_ids)
 
     def set_gripper(self, pos:torch.Tensor, vel:torch.Tensor=None, env_ids:slice=None, force:bool=True):
         '''设置目标位姿'''
@@ -152,15 +158,12 @@ class RobotManager:
         if vel is not None:
             self.robot.set_joint_velocity_target(vel, joint_ids=self._gripper_ids, env_ids=env_ids)
         if force:
-            self.robot.root_physx_view.set_dof_positions(
-                self.robot._data.joint_pos_target,
-                self.robot._ALL_INDICES
-            )
+            self.robot.write_joint_position_to_sim(_as_torch(self.robot._data.joint_pos_target), env_ids=env_ids)
 
     def plan_arm(self, target_pose:Pose, constraint_pose=None, pre_dis=None, time_dilation_factor=None):
         result:MotionGenResult = self.planner.plan_path(
-            curr_joint_pos=self.robot.data.joint_pos[0, :self.robot.num_joints-2],
-            curr_joint_vel=self.robot.data.joint_vel[0, :self.robot.num_joints-2],
+            curr_joint_pos=_as_torch(self.robot.data.joint_pos)[0, :self.robot.num_joints-2],
+            curr_joint_vel=_as_torch(self.robot.data.joint_vel)[0, :self.robot.num_joints-2],
             target_ee_pose=target_pose,
             real_robot_pose=self.root_pose,
             pre_dis=pre_dis,
@@ -188,7 +191,7 @@ class RobotManager:
             target_pos = self.gripper_percent2qpos(pos)
         else:
             target_pos = pos
-        gripper_pos = self.robot.data.joint_pos[0, self._gripper_ids][0]
+        gripper_pos = _as_torch(self.robot.data.joint_pos)[0, self._gripper_ids][0]
         num_steps = np.ceil(abs(target_pos - gripper_pos.cpu().item()) / 0.0005).astype(int)
         position = torch.linspace(gripper_pos, target_pos, num_steps, device=self.device)
         velocity = torch.clip((position - gripper_pos)/self.task.cfg.sim.dt, -0.0001, 0.0001)
@@ -204,7 +207,7 @@ class RobotManager:
         """重置环境"""
         if not hasattr(self, 'origin_pose'):
             self._setup_robot_properties()
-        joint_pos = self.robot.data.default_joint_pos.clone()
+        joint_pos = _as_torch(self.robot.data.default_joint_pos).clone()
         joint_vel = torch.zeros_like(joint_pos)
         
         self.planner.reset()
@@ -216,7 +219,7 @@ class RobotManager:
         if 'ee' in data_type:
             obs['ee'] = self.get_ee_pose().totensor(device=self.device)
         if 'joint' in data_type:
-            obs['joint'] = self.robot.data.joint_pos.squeeze(0)
+            obs['joint'] = _as_torch(self.robot.data.joint_pos).squeeze(0)
         return obs
     
     def get_grasp_perfect_direction(self):

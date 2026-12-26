@@ -27,9 +27,39 @@ from uipc.constitution import SoftPositionConstraint
 from uipc.geometry import GeometrySlot, SimplicialComplex
 
 import isaaclab.utils.math as math_utils
+import warp as wp
 from isaaclab.assets import Articulation, RigidObject
+try:
+    from isaaclab.assets import BaseArticulation, BaseRigidObject
+except ImportError:
+    BaseArticulation = Articulation
+    BaseRigidObject = RigidObject
 from isaaclab.utils import configclass
 from isaaclab.utils.math import transform_points
+
+
+def _to_torch_clone(value) -> torch.Tensor:
+    if hasattr(value, "torch"):
+        return value.torch.clone()
+    if isinstance(value, wp.array):
+        return wp.to_torch(value).clone()
+    return value.clone()
+
+
+def _is_articulation(obj) -> bool:
+    return isinstance(obj, BaseArticulation) or type(obj) is Articulation
+
+
+def _is_rigid_object(obj) -> bool:
+    return isinstance(obj, BaseRigidObject) or type(obj) is RigidObject
+
+
+def _get_root_view(obj):
+    if hasattr(obj, "root_view"):
+        return obj.root_view
+    if hasattr(obj, "root_physx_view"):
+        return obj.root_physx_view
+    return obj._root_physx_view
 
 from .uipc_constraints import UipcConstraint, UipcConstraintCfg
 
@@ -404,28 +434,31 @@ class UipcIsaacAttachments(UipcConstraint):
         if self.cfg.body_name is not None:
             self.rigid_body_id, found_body_name = self.isaaclab_rigid_object.find_bodies(self.cfg.body_name)
 
-        if type(self.isaaclab_rigid_object) is Articulation:
+        if _is_articulation(self.isaaclab_rigid_object):
             # this only works when rigid body is an articulation
-            # self.isaaclab_rigid_object._physics_sim_view.update_articulations_kinematic()
-            # read data from simulation
-            poses = self.isaaclab_rigid_object.root_physx_view.get_link_transforms().clone()
+            poses = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_link_transforms())
             poses[..., 3:7] = math_utils.convert_quat(poses[..., 3:7], to="wxyz")
             pose = poses[:, self.rigid_body_id, 0:7].clone()
-        elif type(self.isaaclab_rigid_object) is RigidObject:
+        elif _is_rigid_object(self.isaaclab_rigid_object):
             # only works with rigid body
-            # read data from simulation
-            pose = self.isaaclab_rigid_object._root_physx_view.get_transforms().clone()
-            pose[:, 3:7] = math_utils.convert_quat(pose[:, 3:7], to="wxyz")
-            # pose = self.isaaclab_rigid_object.root_physx_view.root_state_w.view(-1, 1, 13)
+            pose = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_transforms())
+            pose[..., 3:7] = math_utils.convert_quat(pose[..., 3:7], to="wxyz")
+            if pose.ndim == 2:
+                pose = pose.view(-1, 1, 7)
             pose = pose[:, self.rigid_body_id, 0:7].clone()
+        else:
+            raise RuntimeError(
+                f"Unsupported attachment rigid object type: {type(self.isaaclab_rigid_object)}"
+            )
 
         self.obj_pose = pose
 
         sim: sim_utils.SimulationContext = sim_utils.SimulationContext.instance()
-        sim.add_physics_callback(
-            f"{self.uipc_object.cfg.prim_path}_X_{self.isaaclab_rigid_object.cfg.prim_path}_attachment_update",
-            self._compute_aim_positions,
-        )
+        cb_name = f"{self.uipc_object.cfg.prim_path}_X_{self.isaaclab_rigid_object.cfg.prim_path}_attachment_update"
+        if hasattr(sim, "add_physics_callback"):
+            sim.add_physics_callback(cb_name, self._compute_aim_positions)
+        else:
+            self.uipc_object._uipc_sim.add_pre_step_callback(cb_name, self._compute_aim_positions)
 
     def _create_animation(self):
         animator = self.uipc_object._uipc_sim.scene.animator()
@@ -457,21 +490,20 @@ class UipcIsaacAttachments(UipcConstraint):
 
     def _compute_aim_positions(self, dt=0):
         # make sure we have the newest data
-        if type(self.isaaclab_rigid_object) is Articulation:
-            # this only works when rigid body is an articulation
-            # self.isaaclab_rigid_object._physics_sim_view.update_articulations_kinematic()
-            # read data from simulation
-            poses = self.isaaclab_rigid_object.root_physx_view.get_link_transforms().clone()
+        if _is_articulation(self.isaaclab_rigid_object):
+            poses = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_link_transforms())
             poses[..., 3:7] = math_utils.convert_quat(poses[..., 3:7], to="wxyz")
             pose = poses[:, self.rigid_body_id, 0:7].clone()
-        elif type(self.isaaclab_rigid_object) is RigidObject:
-            # only works with rigid body
-            # pose = self.isaaclab_rigid_object.root_physx_view.root_state_w.view(-1, 1, 13)
-            # pose = pose[:, self.rigid_body_id, 0:7].clone()
-
-            pose = self.isaaclab_rigid_object._root_physx_view.get_transforms().clone()
-            pose[:, 3:7] = math_utils.convert_quat(pose[:, 3:7], to="wxyz")
+        elif _is_rigid_object(self.isaaclab_rigid_object):
+            pose = _to_torch_clone(_get_root_view(self.isaaclab_rigid_object).get_transforms())
+            pose[..., 3:7] = math_utils.convert_quat(pose[..., 3:7], to="wxyz")
+            if pose.ndim == 2:
+                pose = pose.view(-1, 1, 7)
             pose = pose[:, self.rigid_body_id, 0:7].clone()
+        else:
+            raise RuntimeError(
+                f"Unsupported attachment rigid object type: {type(self.isaaclab_rigid_object)}"
+            )
 
         # - doing this is undesirable -> need to update the scene to get newest data and that happens in the next sim step
         # pose = self.isaaclab_rigid_object.data.body_state_w[:, self.rigid_body_id, 0:7].clone()

@@ -17,8 +17,9 @@ import carb
 import omni.ui
 import logging
 from contextlib import contextmanager, suppress
-from isaacsim.core.api.objects import VisualCuboid
-from isaacsim.core.prims import XFormPrim
+with suppress(ImportError):
+    from isaacsim.core.api.objects import VisualCuboid
+    from isaacsim.core.prims import XFormPrim
 with suppress(ImportError):
     # isaacsim.gui is not available when running in headless mode.
     import isaacsim.gui.components.ui_utils as ui_utils
@@ -34,7 +35,13 @@ from isaaclab.markers.config import FRAME_MARKER_CFG
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import FrameTransformer, FrameTransformerCfg
 from isaaclab.sensors.frame_transformer.frame_transformer_cfg import OffsetCfg
-from isaaclab.sim import PhysxCfg, SimulationCfg
+from isaaclab.sim import SimulationCfg
+try:
+    from isaaclab_physx.physics import PhysxCfg
+    _SIM_PHYSICS_KW = "physics"
+except ImportError:
+    from isaaclab.sim import PhysxCfg
+    _SIM_PHYSICS_KW = "physx"
 from isaaclab.sim.schemas.schemas_cfg import RigidBodyPropertiesCfg
 from isaaclab.utils import configclass
 from isaaclab.utils.math import (
@@ -96,10 +103,10 @@ class BaseTaskCfg(DirectRLEnvCfg):
         dt=1/120,
         render_interval=decimation,
         # device="cpu",
-        physx=PhysxCfg(
+        **{_SIM_PHYSICS_KW: PhysxCfg(
             enable_ccd=True,  # needed for more stable ball_rolling
             # bounce_threshold_velocity=10000,
-        ),
+        )},
         physics_material=sim_utils.RigidBodyMaterialCfg(
             friction_combine_mode="multiply",
             restitution_combine_mode="multiply",
@@ -725,6 +732,8 @@ class BaseTask(UipcRLEnv):
         self.scene.write_data_to_sim()
         for _ in range(self._active_decimation):
             self.sim.step(render=False)
+            if self.uipc_sim is not None and not getattr(self.uipc_sim, "uses_physics_callback", True):
+                self.uipc_sim.step(self.physics_dt)
             self._physics_step_count += 1
 
         if render_freq or (self.mode == 'collect' and is_save and save_freq) or (is_save and video_freq) \
@@ -867,6 +876,8 @@ class BaseTask(UipcRLEnv):
                 return {k: to_cpu(v) for k, v in data.items()}
             elif isinstance(data, list):
                 return [to_cpu(v) for v in data]
+            elif hasattr(data, "torch"):
+                return data.torch.cpu().numpy()
             elif isinstance(data, torch.Tensor):
                 return data.cpu().numpy()
             else:

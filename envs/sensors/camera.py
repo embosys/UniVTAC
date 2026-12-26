@@ -8,6 +8,10 @@ if TYPE_CHECKING:
     from .._base_task import BaseTask
     from tacex_uipc import UipcInteractiveScene
 
+
+def _as_torch(value) -> torch.Tensor:
+    return value.torch if hasattr(value, "torch") else value
+
 @configclass
 class CameraCfg(TiledCameraCfg):
     name: str = 'camera'
@@ -25,8 +29,9 @@ class CameraManager:
 
     def add_camera(self, cam_cfg: CameraCfg):
         camera = TiledCamera(cam_cfg)
-        camera._initialize_impl()
-        camera._is_initialized = True
+        if not getattr(camera, "_is_initialized", False):
+            camera._initialize_impl()
+            camera._is_initialized = True
         self.scene.sensors[f'camera_{cam_cfg.name}'] = camera
         return camera
     
@@ -38,9 +43,9 @@ class CameraManager:
             obs[name] = {}
             for data_type in data_types:
                 if data_type == 'rgb':
-                    obs[name]['rgb'] = cam.data.output['rgb'].squeeze(0)
+                    obs[name]['rgb'] = _as_torch(cam.data.output['rgb']).squeeze(0)
                 elif data_type == 'rgba':
-                    obs[name]['rgba'] = cam.data.output['rgba'].squeeze(0)
+                    obs[name]['rgba'] = _as_torch(cam.data.output['rgba']).squeeze(0)
                 elif data_type == 'depth':
-                    obs[name]['depth'] = cam.data.output['depth'].squeeze(0)
+                    obs[name]['depth'] = _as_torch(cam.data.output['depth']).squeeze(0)
         return obs

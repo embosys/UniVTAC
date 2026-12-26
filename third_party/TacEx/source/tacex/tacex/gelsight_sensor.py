@@ -8,11 +8,31 @@ from typing import TYPE_CHECKING
 import cv2
 import omni.kit.commands
 import omni.usd
-from isaacsim.core.prims import XFormPrim
-import isaacsim.core.utils.prims as prims_utils
 from pxr import Gf, Sdf, UsdGeom
 
+import isaaclab.sim as sim_utils
 from isaaclab.sensors import SensorBase, TiledCamera, TiledCameraCfg
+
+
+def _as_torch(value) -> torch.Tensor:
+    return value.torch if hasattr(value, "torch") else value
+
+
+class _UsdPrimView:
+    """Minimal USD prim view replacing deprecated isaacsim.core.prims.XFormPrim."""
+
+    def __init__(self, prim_paths_expr: str):
+        self.prim_paths_expr = prim_paths_expr
+        self.prim_paths: list[str] = []
+        self.prims = []
+
+    def initialize(self):
+        self.prim_paths = sim_utils.find_matching_prim_paths(self.prim_paths_expr)
+        self.prims = [sim_utils.get_prim_at_path(p) for p in self.prim_paths]
+
+    @property
+    def count(self) -> int:
+        return len(self.prims)
 
 from .gelsight_sensor_data import GelSightSensorData
 from .simulation_approaches.gelsight_simulator import GelSightSimulator
@@ -240,7 +260,7 @@ class GelSightSensor(SensorBase):
         # Initialize parent class
         super()._initialize_impl()
 
-        self._prim_view = XFormPrim(prim_paths_expr=self.cfg.prim_path, name=f"{self.cfg.prim_path}", usd=False)
+        self._prim_view = _UsdPrimView(prim_paths_expr=self.cfg.prim_path)
         self._prim_view.initialize()
         # Check that sizes are correct
         if self._prim_view.count != self._num_envs:
@@ -367,7 +387,7 @@ class GelSightSensor(SensorBase):
             self._get_camera_depth()
 
         if "camera_rgb" in self._data.output:
-            self._data.output["camera_rgb"][:] = self.camera.data.output["rgb"]
+            self._data.output["camera_rgb"][:] = _as_torch(self.camera.data.output["rgb"])
 
         if (self.optical_simulator is not None) and ("tactile_rgb" in self.cfg.data_types):
             optical_rgb = self.optical_simulator.optical_simulation()
@@ -646,9 +666,9 @@ class GelSightSensor(SensorBase):
 
     def _get_camera_depth(self):
         if self.camera is not None:
-            depth_output = self.camera.data.output["depth"][
+            depth_output = _as_torch(self.camera.data.output["depth"])[
                 :, :, :, 0
-            ]  # tiled camera gives us data with shape (num_cameras, height, width, num_channels),
+            ].clone()  # tiled camera gives us data with shape (num_cameras, height, width, num_channels),
             # clip camera values that are = inf
             depth_output[torch.isinf(depth_output)] = self.cfg.sensor_camera_cfg.clipping_range[1]
 
@@ -668,7 +688,7 @@ class GelSightSensor(SensorBase):
 
     def _get_height_map(self):
         if self.camera is not None:
-            self._data.output["height_map"][:] = self.camera.data.output["depth"][
+            self._data.output["height_map"][:] = _as_torch(self.camera.data.output["depth"])[
                 :, :, :, 0
             ]  # tiled camera gives us data with shape (num_cameras, height, width, num_channels),
             # clip camera values that are = inf
@@ -713,7 +733,7 @@ class GelSightSensor(SensorBase):
         # The camera and its pose remain authored by the sensor USD. Only
         # optical attributes are overridden before Replicator initializes.
         stage = omni.usd.get_context().get_stage()
-        camera_paths = prims_utils.find_matching_prim_paths(prim_path)
+        camera_paths = sim_utils.find_matching_prim_paths(prim_path)
         if not camera_paths:
             raise RuntimeError(f"No USD-authored GelSight camera matches: {prim_path}")
         for camera_path in camera_paths:

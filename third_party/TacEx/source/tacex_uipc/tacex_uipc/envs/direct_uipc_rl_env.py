@@ -14,28 +14,53 @@ import torch
 import weakref
 from abc import abstractmethod
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import MISSING
 from typing import Any
 
-import isaacsim.core.utils.torch as torch_utils
 import omni.kit.app
 import omni.log
 from isaacsim.core.simulation_manager import SimulationManager
 
 from isaaclab.envs import DirectRLEnv, DirectRLEnvCfg
 from isaaclab.envs.common import VecEnvObs, VecEnvStepReturn
-from isaaclab.envs.ui import ViewportCameraController
 from isaaclab.envs.utils.spaces import sample_space, spec_to_gym_space
 from isaaclab.managers import EventManager
 
-# from isaaclab.scene import InteractiveScene
 from isaaclab.sim import SimulationContext
+try:
+    from isaaclab.sim.utils.stage import use_stage
+except ImportError:
+    use_stage = lambda _stage: nullcontext()
 from isaaclab.utils.noise import NoiseModel
 from isaaclab.utils.timer import Timer
 
 from tacex_uipc.sim import UipcSim
 
 from .uipc_interactive_scene import UipcInteractiveScene
+
+
+def _sim_has_gui(sim: SimulationContext) -> bool:
+    has_gui = getattr(sim, "has_gui", False)
+    return bool(has_gui()) if callable(has_gui) else bool(has_gui)
+
+
+def _sim_is_rendering(sim: SimulationContext) -> bool:
+    if hasattr(sim, "is_rendering"):
+        val = sim.is_rendering
+        return bool(val()) if callable(val) else bool(val)
+    has_rtx = getattr(sim, "has_rtx_sensors", None)
+    rtx_val = bool(has_rtx()) if callable(has_rtx) else bool(has_rtx)
+    return _sim_has_gui(sim) or rtx_val
+
+
+def _sim_has_rtx_sensors(sim: SimulationContext, env: DirectRLEnv | None = None) -> bool:
+    if hasattr(sim, "has_rtx_sensors"):
+        val = sim.has_rtx_sensors
+        return bool(val()) if callable(val) else bool(val)
+    if env is not None and hasattr(env, "has_rtx_sensors"):
+        return bool(env.has_rtx_sensors)
+    return bool(getattr(sim, "has_offscreen_render", False))
 
 
 class UipcRLEnv(DirectRLEnv):
@@ -101,18 +126,14 @@ class UipcRLEnv(DirectRLEnv):
 
         # generate scene
         with Timer("[INFO]: Time taken for scene creation", "scene_creation"):
-            self.scene: UipcInteractiveScene = UipcInteractiveScene(self.cfg.scene)
-            self._setup_scene()
+            with use_stage(self.sim.stage):
+                self.scene: UipcInteractiveScene = UipcInteractiveScene(self.cfg.scene)
+                self._setup_scene()
+            if hasattr(self.sim, "register_interactive_scene"):
+                self.sim.register_interactive_scene(self.scene)
         print("[INFO]: Scene manager: ", self.scene)
 
-        # set up camera viewport controller
-        # viewport is not available in other rendering modes so the function will throw a warning
-        # FIXME: This needs to be fixed in the future when we unify the UI functionalities even for
-        # non-rendering modes.
-        if self.sim.render_mode >= self.sim.RenderMode.PARTIAL_RENDERING:
-            self.viewport_camera_controller = ViewportCameraController(self, self.cfg.viewer)
-        else:
-            self.viewport_camera_controller = None
+        self.viewport_camera_controller = None
 
         # create event manager
         # note: this is needed here (rather than after simulation play) to allow USD-related randomization events
@@ -131,10 +152,11 @@ class UipcRLEnv(DirectRLEnv):
         # play the simulator to activate physics handles
         # note: this activates the physics simulation view that exposes TensorAPIs
         # note: when started in extension mode, first call sim.reset_async() and then initialize the managers
-        if builtins.ISAAC_LAUNCHED_FROM_TERMINAL is False:
+        if not getattr(builtins, "ISAAC_LAUNCHED_FROM_TERMINAL", False):
             print("[INFO]: Starting the simulation. This may take a few seconds. Please wait...")
             with Timer("[INFO]: Time taken for simulation start", "simulation_start"):
-                self.sim.reset()
+                with use_stage(self.sim.stage):
+                    self.sim.reset()
                 # update scene to pre populate data buffers for assets and sensors.
                 # this is needed for the observation manager to get valid tensors for initialization.
                 # this shouldn't cause an issue since later on, users do a reset over all the environments so the lazy buffers would be reset.
@@ -148,7 +170,7 @@ class UipcRLEnv(DirectRLEnv):
         # extend UI elements
         # we need to do this here after all the managers are initialized
         # this is because they dictate the sensors and commands right now
-        if self.sim.has_gui() and self.cfg.ui_window_class_type is not None:
+        if _sim_has_gui(self.sim) and self.cfg.ui_window_class_type is not None:
             self._window = self.cfg.ui_window_class_type(self, window_name="IsaacLab")
         else:
             # if no window, then we don't need to store the window
@@ -273,10 +295,12 @@ class UipcRLEnv(DirectRLEnv):
         self.sim.forward()
 
         # if sensors are added to the scene, make sure we render to reflect changes in reset
-        if self.sim.has_rtx_sensors() and self.cfg.rerender_on_reset:
-            self.sim.render()
+        rerender_count = getattr(self.cfg, "num_rerenders_on_reset", 1 if getattr(self.cfg, "rerender_on_reset", False) else 0)
+        if _sim_has_rtx_sensors(self.sim, self) and rerender_count > 0:
+            for _ in range(int(rerender_count)):
+                self.sim.render()
 
-        if self.cfg.wait_for_textures and self.sim.has_rtx_sensors():
+        if getattr(self.cfg, "wait_for_textures", False) and _sim_has_rtx_sensors(self.sim, self):
             while SimulationManager.assets_loading():
                 self.sim.render()
 
@@ -317,7 +341,7 @@ class UipcRLEnv(DirectRLEnv):
 
         # check if we need to do rendering within the physics loop
         # note: checked here once to avoid multiple checks within the loop
-        is_rendering = self.sim.has_gui() or self.sim.has_rtx_sensors()
+        is_rendering = _sim_is_rendering(self.sim)
 
         # perform physics stepping
         for _ in range(self.cfg.decimation):
@@ -328,10 +352,8 @@ class UipcRLEnv(DirectRLEnv):
             self.scene.write_data_to_sim()
             # simulate
             self.sim.step(render=False)
-
-            # Todo remove test code here
-            # self.scene.update(dt=self.physics_dt) # so that our uipc_sim has the newest data
-            # self.uipc_sim.step()
+            if self.uipc_sim is not None and not self.uipc_sim.uses_physics_callback:
+                self.uipc_sim.step(self.physics_dt)
 
             # render between steps only if the GUI or an RTX sensor needs it
             # note: we assume the render interval to be the shortest accepted rendering interval.
@@ -361,10 +383,12 @@ class UipcRLEnv(DirectRLEnv):
             self.scene.write_data_to_sim()
             self.sim.forward()
             # if sensors are added to the scene, make sure we render to reflect changes in reset
-            if self.sim.has_rtx_sensors() and self.cfg.rerender_on_reset:
+            rerender_count = getattr(self.cfg, "num_rerenders_on_reset", 1 if getattr(self.cfg, "rerender_on_reset", False) else 0)
+            if _sim_has_rtx_sensors(self.sim, self) and rerender_count > 0:
                 if self.uipc_sim is not None and self.cfg.uipc_sim.update_render_meshes:
                     self.uipc_sim.update_render_meshes()
-                self.sim.render()
+                for _ in range(int(rerender_count)):
+                    self.sim.render()
 
         # post-step: step interval event
         if self.cfg.events:
@@ -399,48 +423,21 @@ class UipcRLEnv(DirectRLEnv):
             rep.set_global_seed(seed)
         except ModuleNotFoundError:
             pass
-        # set seed for torch and other libraries
-        return torch_utils.set_seed(seed)
+        # set seed for torch and other libraries via DirectRLEnv
+        return DirectRLEnv.seed(seed)
 
     def render(self, recompute: bool = False) -> np.ndarray | None:
-        """Run rendering without stepping through the physics.
-
-        By convention, if mode is:
-
-        - **human**: Render to the current display and return nothing. Usually for human consumption.
-        - **rgb_array**: Return an numpy.ndarray with shape (x, y, 3), representing RGB values for an
-          x-by-y pixel image, suitable for turning into a video.
-
-        Args:
-            recompute: Whether to force a render even if the simulator has already rendered the scene.
-                Defaults to False.
-
-        Returns:
-            The rendered image as a numpy array if mode is "rgb_array". Otherwise, returns None.
-
-        Raises:
-            RuntimeError: If mode is set to "rgb_data" and simulation render mode does not support it.
-                In this case, the simulation render mode must be set to ``RenderMode.PARTIAL_RENDERING``
-                or ``RenderMode.FULL_RENDERING``.
-            NotImplementedError: If an unsupported rendering mode is specified.
-        """
-        # run a rendering step of the simulator
-        # if we have rtx sensors, we do not need to render again sin
-        if not self.sim.has_rtx_sensors() and not recompute:
+        """Run rendering without stepping through the physics."""
+        if not _sim_has_rtx_sensors(self.sim, self) and not recompute:
             if self.uipc_sim is not None and self.cfg.uipc_sim.update_render_meshes:
                 self.uipc_sim.update_render_meshes()
             self.sim.render()
-        # decide the rendering mode
         if self.render_mode == "human" or self.render_mode is None:
             return None
         elif self.render_mode == "rgb_array":
-            # check that if any render could have happened
-            if self.sim.render_mode.value < self.sim.RenderMode.PARTIAL_RENDERING.value:
+            if not _sim_is_rendering(self.sim):
                 raise RuntimeError(
-                    f"Cannot render '{self.render_mode}' when the simulation render mode is"
-                    f" '{self.sim.render_mode.name}'. Please set the simulation render mode to:"
-                    f"'{self.sim.RenderMode.PARTIAL_RENDERING.name}' or '{self.sim.RenderMode.FULL_RENDERING.name}'."
-                    " If running headless, make sure --enable_cameras is set."
+                    f"Cannot render '{self.render_mode}' when rendering is disabled."
                 )
             # create the annotator if it does not exist
             if not hasattr(self, "_rgb_annotator"):

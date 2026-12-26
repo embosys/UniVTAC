@@ -12,6 +12,24 @@ from isaaclab.utils import configclass
 import isaaclab.utils.math as math_utils
 from isaaclab.markers.config import FRAME_MARKER_CFG
 from isaaclab.assets import Articulation, RigidObject
+try:
+    from isaaclab.assets import BaseArticulation, BaseRigidObject
+except ImportError:
+    BaseArticulation = Articulation
+    BaseRigidObject = RigidObject
+import warp as wp
+
+
+def _to_torch_clone(value) -> torch.Tensor:
+    if hasattr(value, "torch"):
+        return value.torch.clone()
+    if isinstance(value, wp.array):
+        return wp.to_torch(value).clone()
+    return value.clone()
+
+
+def _get_root_view(obj):
+    return obj.root_view if hasattr(obj, "root_view") else obj.root_physx_view
 from isaaclab.sensors import FrameTransformer, FrameTransformerCfg
 from isaaclab.sensors.frame_transformer.frame_transformer_cfg import OffsetCfg
 from isaaclab.assets import Articulation, ArticulationCfg, AssetBaseCfg, RigidObject, RigidObjectCfg
@@ -318,18 +336,16 @@ class VisualTactileSensor:
         self.attach_to_init = torch.tensor(self.attach_to_init, dtype=torch.float64, device=self.device)
 
     def get_attach_pose(self):
-        if type(self.attachment.isaaclab_rigid_object) is Articulation:
-            # this only works when rigid body is an articulation
-            # self.attachment.isaaclab_rigid_object._physics_sim_view.update_articulations_kinematic()
-            # read data from simulation
-            poses = self.attachment.isaaclab_rigid_object.root_physx_view.get_link_transforms().clone()
+        rigid_obj = self.attachment.isaaclab_rigid_object
+        if isinstance(rigid_obj, BaseArticulation) or type(rigid_obj) is Articulation:
+            poses = _to_torch_clone(_get_root_view(rigid_obj).get_link_transforms())
             poses[..., 3:7] = math_utils.convert_quat(poses[..., 3:7], to="wxyz")
             pose = poses[:, self.attachment.rigid_body_id, 0:7].clone()
-        elif type(self.attachment.isaaclab_rigid_object) is RigidObject:
-            # only works with rigid body
-            pose = self.attachment.isaaclab_rigid_object.root_physx_view.get_transforms().clone()
+        elif isinstance(rigid_obj, BaseRigidObject) or type(rigid_obj) is RigidObject:
+            pose = _to_torch_clone(_get_root_view(rigid_obj).get_transforms())
             pose[..., 3:7] = math_utils.convert_quat(pose[..., 3:7], to="wxyz")
-            pose = pose.view(-1, 1, 7)
+            if pose.ndim == 2:
+                pose = pose.view(-1, 1, 7)
             pose = pose[:, self.attachment.rigid_body_id, 0:7].clone()
         else:
             raise RuntimeError("Need an Articulation or a RigidBody object for the Isaac X UIPC attachment.")
@@ -363,7 +379,7 @@ class VisualTactileSensor:
                 obs['rgb_marker'] = self.sensor.data.output['marker_rgb'].squeeze(0)
             elif data_type == 'depth':
                 # Legacy UniVTAC depth: raw sensor-camera distance in millimetres.
-                camera_depth = self.sensor.camera.data.output['depth'][0, :, :, 0].clone()
+                camera_depth = _to_torch_clone(self.sensor.camera.data.output['depth'])[0, :, :, 0]
                 far_plane = self.sensor.cfg.sensor_camera_cfg.clipping_range[1]
                 camera_depth = torch.nan_to_num(
                     camera_depth, nan=far_plane, posinf=far_plane, neginf=far_plane

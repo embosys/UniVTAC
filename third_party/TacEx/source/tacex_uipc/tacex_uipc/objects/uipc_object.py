@@ -7,9 +7,9 @@ import omni.log
 import omni.usd
 import usdrt
 import usdrt.UsdGeom
-from isaacsim.core.prims import XFormPrim
-import isaacsim.core.utils.prims as prims_utils
 from pxr import UsdGeom, UsdPhysics, Sdf
+
+import isaaclab.sim as sim_utils
 
 try:
     from isaacsim.util.debug_draw import _debug_draw
@@ -65,6 +65,25 @@ class UipcObjectCfg(AssetBaseCfg):
     """
 
 
+class _UsdPrimView:
+    """Minimal USD prim view replacing deprecated isaacsim.core.prims.XFormPrim."""
+
+    def __init__(self, prim_paths_expr: str):
+        self.prim_paths_expr = prim_paths_expr
+        self.prim_paths: list[str] = []
+        self.prims = []
+
+    def initialize(self):
+        self.prim_paths = sim_utils.find_matching_prim_paths(self.prim_paths_expr)
+        self.prims = [sim_utils.get_prim_at_path(p) for p in self.prim_paths]
+        if not self.prims:
+            raise RuntimeError(f"No prims matched expression: {self.prim_paths_expr}")
+
+    @property
+    def count(self) -> int:
+        return len(self.prims)
+
+
 class UipcObject(AssetBase):
     """The base class for UipcObjects."""
 
@@ -84,7 +103,7 @@ class UipcObject(AssetBase):
 
         prim_paths_expr = self.cfg.prim_path
         print(f"Initializing uipc objects {prim_paths_expr}...")
-        self._prim_view = XFormPrim(prim_paths_expr=prim_paths_expr, name=f"{prim_paths_expr}", usd=False)
+        self._prim_view = _UsdPrimView(prim_paths_expr=prim_paths_expr)
         self._prim_view.initialize()
 
         # A UIPC object must not remain active in PhysX as well.  Several task
@@ -103,7 +122,7 @@ class UipcObject(AssetBase):
 
         # the isaac mesh that should be used for creating the Tet mesh
         if self.cfg.usd_mesh_prim_name is not None:
-            self._usd_mesh_prim = prims_utils.get_prim_at_path(
+            self._usd_mesh_prim = sim_utils.get_prim_at_path(
                 str(self._prim_view.prims[0].GetPath()) + f"/{self.cfg.usd_mesh_prim_name}"
             )
         else:

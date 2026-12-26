@@ -218,6 +218,8 @@ class UipcSim:
 
         # for updating render meshes
         self.sio = SceneIO(self.scene)
+        self._pre_step_callbacks: dict[str, callable] = {}
+        self.uses_physics_callback: bool = False
 
     def __del__(self):
         """Unsubscribe from the callbacks."""
@@ -226,18 +228,30 @@ class UipcSim:
             self._debug_vis_handle.unsubscribe()
             self._debug_vis_handle = None
 
+    def add_pre_step_callback(self, name: str, callback) -> None:
+        """Register a callback executed immediately before each UIPC step."""
+        self._pre_step_callbacks[name] = callback
+
     def setup_sim(self):
         self.world.init(self.scene)
         self.world.retrieve()
 
         # initialize callbacks
         self.isaac_sim: sim_utils.SimulationContext = sim_utils.SimulationContext.instance()
-        self.isaac_sim.add_physics_callback("uicp_step", self.step)
+        if hasattr(self.isaac_sim, "add_physics_callback"):
+            self.uses_physics_callback = True
+            self.isaac_sim.add_physics_callback("uicp_step", self.step)
 
-        if self.cfg.update_render_meshes:
-            self.isaac_sim.add_physics_callback("uicp_update_render_meshes", self.update_render_meshes)
+            if self.cfg.update_render_meshes:
+                self.isaac_sim.add_physics_callback("uicp_update_render_meshes", self.update_render_meshes)
+        else:
+            # Isaac Lab 3.0 removed SimulationContext.add_physics_callback;
+            # environments explicitly call uipc_sim.step() after sim.step().
+            self.uses_physics_callback = False
 
     def step(self, dt=0):
+        for callback in self._pre_step_callbacks.values():
+            callback(dt)
         self.world.advance()
         self.world.retrieve()
 

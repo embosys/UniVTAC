@@ -1,5 +1,6 @@
 import os
 import sys
+os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
 sys.path.append('.')
 
 import time
@@ -72,7 +73,7 @@ task_config, task_config_file = load_task_config(
 )
 collect_timing = timing_plan(task_config, "collect")
 
-if collect_timing.render_hz == 0 and not args_cli.headless:
+if collect_timing.render_hz == 0 and not getattr(args_cli, "headless", True):
     args_cli.livestream = 2
 
 # launch omniverse app, must done before importing anything from omni.isaac
