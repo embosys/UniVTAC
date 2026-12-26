@@ -429,7 +429,7 @@ class VisualTactileSensor:
         contact targets and stopping conditions must use ``get_press_depth``.
         """
         far_plane_m = self.sensor.cfg.sensor_camera_cfg.clipping_range[1]
-        camera_depth = self.sensor.camera.data.output['depth'][0, :, :, 0]
+        camera_depth = _to_torch_clone(self.sensor.camera.data.output['depth'])[0, :, :, 0]
         camera_depth = torch.nan_to_num(
             camera_depth,
             nan=far_plane_m,

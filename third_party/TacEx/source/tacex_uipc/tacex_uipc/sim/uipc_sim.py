@@ -190,6 +190,8 @@ class UipcSim:
             "velocity_tol": self.cfg.newton.velocity_tol,
             "transrate_tol": self.cfg.newton.transrate_tol,
         })
+        if "semi_implicit" in uipc_config["newton"]:
+            uipc_config["newton"]["semi_implicit"]["enable"] = 0
 
         self.scene = Scene(uipc_config)
 

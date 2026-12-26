@@ -81,7 +81,9 @@ class Actor:
         self.cfg = cfg
         self.body_type: BodyType = cfg.body_type
         self.motion_type: MotionType = cfg.motion_type
-        self.init_pose = Pose(cfg.init_state.pos, cfg.init_state.rot)
+        r = cfg.init_state.rot
+        q_wxyz = (r[3], r[0], r[1], r[2])
+        self.init_pose = Pose(cfg.init_state.pos, q_wxyz)
         self._initial_transform = self.init_pose.to_transformation_matrix()
         self._pending_hard_pose: Pose | None = None
         self.next_pts: np.ndarray | None = None

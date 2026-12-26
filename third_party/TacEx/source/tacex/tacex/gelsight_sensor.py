@@ -751,9 +751,13 @@ class GelSightSensor(SensorBase):
             camera.GetFocusDistanceAttr().Set(float(camera_cfg.focus_distance))
             camera.GetHorizontalApertureAttr().Set(float(horizontal_aperture))
             camera.GetVerticalApertureAttr().Set(float(vertical_aperture))
-            # Offset USD near clip slightly past the gelpad bottom face (left gelpad sits at 24.25mm vs 24.0mm)
-            # without altering camera_cfg.clipping_range[0] used as the height_map zero reference.
-            usd_near_clip = float(camera_cfg.clipping_range[0]) + 0.0005
+            # Offset USD near clip slightly past the gelpad bottom face for thick gelpads (e.g. gsmini,
+            # where the left gelpad sits at 24.25mm vs 24.0mm) without altering camera_cfg.clipping_range[0]
+            # used as the height_map zero reference. Thinner sensors (gf225, xensews) keep the exact near clip.
+            if float(self.cfg.gelpad_dimensions.height) >= 0.0035:
+                usd_near_clip = float(camera_cfg.clipping_range[0]) + 0.0005
+            else:
+                usd_near_clip = float(camera_cfg.clipping_range[0])
             camera.GetClippingRangeAttr().Set(Gf.Vec2f(usd_near_clip, float(camera_cfg.clipping_range[1])))
 
         self.camera_cfg: TiledCameraCfg = TiledCameraCfg(

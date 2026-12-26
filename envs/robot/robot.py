@@ -166,7 +166,10 @@ class RobotManager:
             vel = _as_2d_target(vel, len(self._arm_ids))
             self.robot.set_joint_velocity_target(vel, joint_ids=self._arm_ids, env_ids=env_ids)
         if force:
-            self.robot.write_joint_position_to_sim(pos, joint_ids=self._arm_ids, env_ids=env_ids)
+            full_target = _as_torch(self.robot.actuators.target_command.position)
+            if env_ids is not None:
+                full_target = full_target[env_ids]
+            self.robot.write_joint_position_to_sim(full_target, env_ids=env_ids)
 
     def set_gripper(self, pos:torch.Tensor, vel:torch.Tensor=None, env_ids:slice=None, force:bool=True):
         '''设置目标位姿'''
@@ -176,7 +179,10 @@ class RobotManager:
             vel = _as_2d_target(vel, len(self._gripper_ids))
             self.robot.set_joint_velocity_target(vel, joint_ids=self._gripper_ids, env_ids=env_ids)
         if force:
-            self.robot.write_joint_position_to_sim(pos, joint_ids=self._gripper_ids, env_ids=env_ids)
+            full_target = _as_torch(self.robot.actuators.target_command.position)
+            if env_ids is not None:
+                full_target = full_target[env_ids]
+            self.robot.write_joint_position_to_sim(full_target, env_ids=env_ids)
 
     def plan_arm(self, target_pose:Pose, constraint_pose=None, pre_dis=None, time_dilation_factor=None):
         result:MotionGenResult = self.planner.plan_path(
