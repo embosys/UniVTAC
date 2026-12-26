@@ -7,7 +7,10 @@ import omni.usd
 import numpy as np
 import random
 
-import wildmeshing as wm
+try:
+    import wildmeshing as wm
+except ImportError:
+    wm = None
 
 from isaaclab.utils import configclass
 

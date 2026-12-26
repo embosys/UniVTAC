@@ -8,7 +8,10 @@ from pathlib import Path
 from torch.nn.functional import conv2d
 from typing import Any
 
-import torch_scatter
+try:
+    import torch_scatter
+except ImportError:
+    torch_scatter = None
 from torchvision.transforms import InterpolationMode
 from torchvision.transforms.functional import resize
 
@@ -327,12 +330,21 @@ class TaximTorch(torch.nn.Module, TaximImpl[torch.Tensor, torch.device]):
             device=self.device,
         )
         bs = sim_img_r.shape[0]
-        torch_scatter.scatter_min(
-            valid_shadow_coords_values,
-            valid_shadow_coords_flat,
-            dim_size=bs * width * height,
-            out=shadow_img_flat,
-        )
+        if torch_scatter is not None:
+            torch_scatter.scatter_min(
+                valid_shadow_coords_values,
+                valid_shadow_coords_flat,
+                dim_size=bs * width * height,
+                out=shadow_img_flat,
+            )
+        elif valid_shadow_coords_flat.numel() > 0:
+            shadow_img_flat.scatter_reduce_(
+                1,
+                valid_shadow_coords_flat.unsqueeze(0).expand_as(valid_shadow_coords_values),
+                valid_shadow_coords_values,
+                reduce="amin",
+                include_self=True,
+            )
         shadow_img = torch.reshape(shadow_img_flat, (sim_img_r.shape[1], bs, height, width)).transpose(0, 1)
         sim_img_r = torch.minimum(sim_img_r, shadow_img)
 
