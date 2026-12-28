@@ -31,6 +31,9 @@ bash scripts/install.sh
 
 See the [Installation Guide](./docs/Installation.md) for CUDA/compiler prerequisites and verification, and the [migration notes](./docs/isaacsim_5_1_migration.md) for the new GelSight, Actor and render-pipeline behavior.
 
+> [!TIP]
+> **Isaac Sim 6.1 / Isaac Lab 3.0 (`isaac61` branch, `uv` + Python 3.12)**: Use [`pyproject.toml`](./pyproject.toml) and run `bash scripts/install_isaac61.sh` (see [Isaac Sim 6.1 Setup Guide](./docs/isaacsim_6_1_setup.md)).
+
 ## Task Gallery
 
 UniVTAC currently includes the following manipulation tasks, all featuring tactile sensing:
